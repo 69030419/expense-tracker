@@ -1492,9 +1492,26 @@ function importData(file){
       let addedCount = 0;
       let skippedCount = 0;
       imported.forEach(item => {
-        if(!item || !item.id || existingIds.has(item.id)) return;
+        if(!item || typeof item.id !== 'string' || !item.id.trim()){
+          skippedCount++;
+          return;
+        }
+        if(existingIds.has(item.id)) return;
 
-        const validDate = typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date);
+        const dateParts = typeof item.date === 'string'
+          ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(item.date)
+          : null;
+        let validDate = false;
+        if(dateParts){
+          const parsedDate = new Date(0);
+          parsedDate.setUTCHours(0, 0, 0, 0);
+          parsedDate.setUTCFullYear(
+            Number(dateParts[1]),
+            Number(dateParts[2]) - 1,
+            Number(dateParts[3])
+          );
+          validDate = parsedDate.toISOString().slice(0, 10) === item.date;
+        }
         const amt = Number(item.amount);
         const validAmount = Number.isFinite(amt) && amt > 0;
         if(!validDate || !validAmount){
@@ -1515,15 +1532,19 @@ function importData(file){
       });
       entries = merged;
       revision++;
-      await saveEntries();
+      const saved = await saveEntries();
       renderAll();
-      showToast(skippedCount > 0
-        ? `นำเข้าแล้ว เพิ่ม ${addedCount} รายการ (ข้าม ${skippedCount} รายการที่ข้อมูลไม่ถูกต้อง)`
-        : `นำเข้าแล้ว เพิ่ม ${addedCount} รายการ`);
+      const skippedMessage = skippedCount > 0
+        ? ` (ข้าม ${skippedCount} รายการที่ข้อมูลไม่ถูกต้อง)`
+        : '';
+      showToast(saved
+        ? `นำเข้าแล้ว เพิ่ม ${addedCount} รายการ${skippedMessage}`
+        : `นำเข้าแล้ว เพิ่ม ${addedCount} รายการ แต่ยังไม่บันทึกถาวร - เช็คการเชื่อมต่อ${skippedMessage}`);
     }catch(err){
       showToast('ไฟล์ไม่ถูกต้อง นำเข้าไม่ได้');
     }
   };
+  reader.onerror = () => showToast('อ่านไฟล์ไม่สำเร็จ นำเข้าไม่ได้');
   reader.readAsText(file);
 }
 
